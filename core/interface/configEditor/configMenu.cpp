@@ -4,7 +4,7 @@
 #include "configEditor/configMenuActions.h"
 #include "ThemeManager.h"
 
-#include "imageViewer/imageViewerDefs.h"
+#include "infoViewer/infoViewerDefs.h"
 
 #include "polyassert.h"
 
@@ -73,7 +73,7 @@ cMenuItem melMaxTracks(menuProject, "Max tracks", maxTracksDesc, menuTypeItemLis
 const strItemTypeListTextWithAction setupRadioRegion{ &mtConfig.general.radioRegion, 4, radioRegion, setRadioRegion };
 const strItemTypeListTextWithAction setupDispBrightness{ &mtConfig.general.dispBrightness, 3, brightness, setDisplayBrightness };
 strItemTypeListTextWithAction setupDispTheme{ &mtConfig.general.theme, DisplayThemes::kCount, themeChoices, setDisplayTheme };
-strItemTypeListTextWithAction setupDispFont{ &mtConfig.general.font, 2,  ptrFont, setDisplayFont };
+strItemTypeListTextWithAction setupDispFont{ &mtConfig.general.font, 1,  ptrFont, setDisplayFont };
 
 void refreshThemeAndFontMenuOptions()
 {
@@ -81,6 +81,15 @@ void refreshThemeAndFontMenuOptions()
     setupDispTheme.ptrText = ThemeManager::getThemeNames();
     setupDispFont.count = ThemeManager::getFontCount();
     setupDispFont.ptrText = ThemeManager::getFontNames();
+
+    if (mtConfig.general.theme >= setupDispTheme.count)
+    {
+        mtConfig.general.theme = 0;
+    }
+    if (mtConfig.general.font >= setupDispFont.count)
+    {
+        mtConfig.general.font = 0;
+    }
 }
 
 const strItemTypeListTextWithAction setupPadsBrightness{ &mtConfig.general.padsBrightness, 3, brightness, setPadsBrightness };
@@ -91,6 +100,7 @@ const strItemTypeListText setupPadPreviewInPatternEdit{ &mtConfig.general.padPre
 const strItemTypeListText setupPatternArrangement{ &mtConfig.general.patternArrangement, 3, patternArrangementTexts };
 const strItemTypeListText setupPatternInfo{ &mtConfig.general.patternInfo, 3, patternInfoTexts };
 const strItemTypeListText setupNoteDisplayMode{ &mtConfig.general.noteDisplayMode, std::size(noteDisplayModeTexts), noteDisplayModeTexts };
+const strItemTypeListText setupConfirmFileDelete{ &mtConfig.general.confirmFileDelete, std::size(fileManagerConfirmTexts), fileManagerConfirmTexts };
 
 #ifndef TRACKER_MINI
 cMenuItem melRadioReg(menuGeneral,
@@ -157,6 +167,11 @@ cMenuItem melNoteDisplayMode(menuGeneral,
                              noteDisplayModeDesc,
                              menuTypeItemListText,
                              &setupNoteDisplayMode);
+cMenuItem melConfirmFileDelete(menuGeneral,
+                               "File Manager",
+                               confirmFileDeleteDesc,
+                               menuTypeItemListText,
+                               &setupConfirmFileDelete);
 
 //==================================================================================================================================================================
 // Metroneome
@@ -303,34 +318,11 @@ cMenuItem melUsbAudio(menuUsb,
 //==================================================================================================================================================================
 // Credits & Info
 
-const strItemTypeActionButton creditsSetup{ openCreditsAction, nullptr };
-const strItemTypeActionButton manual1Setup{ openManual1Action, nullptr };
-const strItemTypeActionButton manual2Setup{ openManual2Action, nullptr };
-const strItemTypeActionButton manual3Setup{ openManual3Action, nullptr };
-
 cMenuItem melOpenCredits(menuCredits,
                          "About",
                          nullptr,
-                         menuTypeItemActionButton,
-                         &creditsSetup);
-
-cMenuItem melOpenManual1(menuCredits,
-                         &manualFolderNames[0][0],
-                         nullptr,
-                         menuTypeItemActionButton,
-                         &manual1Setup);
-
-cMenuItem melOpenManual2(menuCredits,
-                         &manualFolderNames[1][0],
-                         nullptr,
-                         menuTypeItemActionButton,
-                         &manual2Setup);
-
-cMenuItem melOpenManual3(menuCredits,
-                         &manualFolderNames[2][0],
-                         nullptr,
-                         menuTypeItemActionButton,
-                         &manual3Setup);
+                         menuItemTypeEmpty,
+                         nullptr);
 
 
 //==================================================================================================================================================================
@@ -417,12 +409,14 @@ void cConfigEditor::createConfigMenu()
 
 void cConfigEditor::hideConfigMenu()
 {
+    inlineInfoShown = 0;
 
     display.setControlHide(configLabel);
 
     display.setControlHide(configListControl);
     display.setControlHide(configBasemenuListControl);
     display.setControlHide(configSubmenuListControl);
+    display.setControlHide(creditsTextBox);
     display.setControlHide(frameControl);
     display.setControlHide(blankSpaceCover[0]);
     display.setControlHide(blankSpaceCover[1]);
@@ -468,7 +462,8 @@ void cConfigEditor::loadConfigTextList(strItemTypeListText* itemSetup)
     changeLabelText(7, "Apply");
     changeLabelText(6, "Cancel");
 
-    showConfigList4(2, *itemSetup->value, itemSetup->count, (char**)itemSetup->ptrText);
+    uint8_t start = (*itemSetup->value < itemSetup->count) ? *itemSetup->value : 0;
+    showConfigList4(2, start, itemSetup->count, (char**)itemSetup->ptrText);
 }
 
 void cConfigEditor::loadConfigValuesList(strItemTypeListValues* itemSetup)
@@ -617,7 +612,7 @@ void cConfigEditor::refreshConfigMenu()
     assert(menuBase.getSelectedItem() < menuBase.getCount());
     changeLabelText(0, menuBase.getNames()[menuBase.getSelectedItem()]);
 
-    if (menuBase.getSelChild()->type == menuTypeGroup)
+    if (menuBase.getSelChild()->type == menuTypeGroup && activeSubmenu != &menuCredits)
     {
         assert(menuBase.getSelChild()->getSelectedItem() < menuBase.getSelChild()->getCount());
         changeLabelText(
@@ -631,6 +626,14 @@ void cConfigEditor::refreshConfigMenu()
     }
     else if (menuBase.type == menuTypeGroup)
     {
+        if (activeSubmenu == &menuCredits)
+        {
+            showInlineInfoPanel();
+            display.synchronizeRefresh();
+            return;
+        }
+
+        hideInlineInfoPanel();
         reloadSubmenu();
         showSubmenu();
 
